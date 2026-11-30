@@ -22,6 +22,13 @@ branch's version line. "Highest" uses SemVer precedence (the same order as
 | Stable `vX.Y.Z` | `vX.Y.(Z+1)-dev.N.gSHA` |
 | Prerelease `vX.Y.Z-P` (including markers `vX.Y.Z-0`) | `vX.Y.Z-P.dev.N.gSHA` |
 
+A pull request build gets `pr.<number>` in place of `dev`: `vX.Y.(Z+1)-pr.<number>.N.gSHA`,
+`vX.Y.Z-P.pr.<number>.N.gSHA`. The `-dev.` versions then only come from pushed branches and
+merge queues, so a tool that deploys a branch's latest build by tag (Kargo, Flux Operator,
+Flux image automation) can select them with a pattern on `-dev.` and never pick a pull request
+build. A pull request build still sorts in its version line, but SemVer orders `pr` after `dev`:
+select by pattern, not by highest version alone.
+
 `N` is the number of commits since the base tag, so builds of one branch sort in commit
 order. Tags that are not `v`-prefixed SemVer without build metadata (`v1.2`, `v1.2.3+meta`,
 `pkg/domain/v0.1.0`) are ignored.
@@ -35,6 +42,7 @@ no candidate tag is reachable. Check out with `fetch-depth: 0`.
 |------|---------|-------------|
 | `branch` | PR / merge queue base branch, else the pushed ref | Branch whose version line applies |
 | `ref` | `HEAD` | Commit to version |
+| `pull-request` | Number of the triggering pull request, empty on pushes and merge queues | `pr.<number>` replaces `dev` when set |
 | `working-directory` | `.` | Directory inside the checkout |
 
 ## Outputs
@@ -65,4 +73,4 @@ no candidate tag is reachable. Check out with `fetch-depth: 0`.
 ## Tests
 
 `tests/dev-version/run.sh` (bash and git only) covers precedence, version lines, markers,
-invalid and unreachable tags, missing tags, and shallow clones.
+pull request versions, invalid and unreachable tags, missing tags, and shallow clones.

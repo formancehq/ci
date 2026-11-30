@@ -1,5 +1,5 @@
 name: Dev Version
-description: Compute a SemVer-valid development version (vX.Y.Z-dev.N.gSHA) from Git tags, per RFC-0013
+description: Compute a SemVer-valid development version (vX.Y.Z-dev.N.gSHA, vX.Y.Z-pr.<number>.N.gSHA for pull requests) from Git tags, per RFC-0013
 
 inputs:
   branch:
@@ -12,6 +12,12 @@ inputs:
     description: Commit to version
     required: false
     default: HEAD
+  pull-request:
+    description: >-
+      Pull request number: the version gets pr.<number> in place of dev. Defaults to the number
+      of the pull request that triggered the workflow, empty on pushes and merge queues.
+    required: false
+    default: ''
   working-directory:
     description: Directory inside the Git checkout
     required: false
@@ -44,4 +50,5 @@ runs:
       env:
         DEV_VERSION_BRANCH: ${{ inputs.branch || github.base_ref || github.event.merge_group.base_ref || github.ref_name }}
         DEV_VERSION_REF: ${{ inputs.ref }}
+        DEV_VERSION_PULL_REQUEST: ${{ inputs.pull-request || github.event.pull_request.number }}
       run: '"$GITHUB_ACTION_PATH/dev-version.sh"'

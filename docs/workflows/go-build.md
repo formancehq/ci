@@ -58,6 +58,10 @@ nightly:
     {{ if index .Env "DEV_VERSION" }}{{ .Env.DEV_VERSION }}{{ else }}{{ .FullCommit }}{{ end }}
 ```
 
+A build triggered by a pull request label gets `pr.<number>` in place of `dev`
+(`v2.4.2-pr.42.76.g6399077`), so that `-dev.` images only come from `main`, release branches
+and merge queues (see [dev-version](../actions/dev-version.md)).
+
 Pass the `version` output to `deploy-staging` so staging gets a SemVer version instead of
 the SHA:
 
