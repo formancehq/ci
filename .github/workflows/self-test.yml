@@ -57,9 +57,13 @@ jobs:
           VERSION: ${{ steps.dev-version.outputs.version }}
           VERSION_NUMBER: ${{ steps.dev-version.outputs.version-number }}
           BASE_TAG: ${{ steps.dev-version.outputs.base-tag }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
         run: |
           echo "version=$VERSION version-number=$VERSION_NUMBER base-tag=$BASE_TAG"
-          [[ $VERSION =~ ^v[0-9]+\.[0-9]+\.[0-9]+-.*dev\.[0-9]+\.g[0-9a-f]{7,}$ ]]
+          # Pull request builds get pr.<number> in place of dev.
+          kind=dev
+          [[ -n $PULL_REQUEST ]] && kind="pr\.$PULL_REQUEST"
+          [[ $VERSION =~ ^v[0-9]+\.[0-9]+\.[0-9]+-.*${kind}\.[0-9]+\.g[0-9a-f]{7,}$ ]]
           [[ v$VERSION_NUMBER == "$VERSION" ]]
 
   SetupNix:

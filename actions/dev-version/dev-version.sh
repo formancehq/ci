@@ -14,9 +14,15 @@
 #   stable base     vX.Y.Z    ->  vX.Y.(Z+1)-dev.N.gSHA
 #   prerelease base vX.Y.Z-P  ->  vX.Y.Z-P.dev.N.gSHA
 #
+# A pull request build gets `pr.<number>` in place of `dev`
+# (vX.Y.(Z+1)-pr.<number>.N.gSHA), so that `-dev.` versions only come from
+# pushed branches and merge queues: tools that follow a branch's builds by tag
+# (Flux Operator, Kargo) can select them without picking a pull request build.
+#
 # Environment:
 #   DEV_VERSION_BRANCH  branch whose version line applies (refs/heads/ prefix allowed)
 #   DEV_VERSION_REF     commit to version (default: HEAD)
+#   DEV_VERSION_PULL_REQUEST  pull request number, empty outside pull requests
 #   GITHUB_OUTPUT       file receiving the outputs (default: stdout)
 #
 # Outputs: version, version-number, base-tag, distance, short-sha.
@@ -141,8 +147,11 @@ line_prefix() {
 main() {
   local branch="${DEV_VERSION_BRANCH:-}"
   local ref="${DEV_VERSION_REF:-HEAD}"
+  local pull_request="${DEV_VERSION_PULL_REQUEST:-}"
   [[ -n $ref ]] || ref=HEAD
   branch="${branch#refs/heads/}"
+  [[ -z $pull_request || $pull_request =~ ^[1-9][0-9]*$ ]] ||
+    die "pull request number '${pull_request}' is not a positive integer"
 
   git rev-parse --git-dir >/dev/null 2>&1 || die "not inside a Git repository"
   local commit
@@ -179,19 +188,22 @@ main() {
   distance=$(git rev-list --count "${base}..${commit}")
   short=$(git rev-parse --short=7 "$commit")
 
+  local kind=dev
+  [[ -n $pull_request ]] && kind="pr.${pull_request}"
+
   local version
   if [[ $base == *-* ]]; then
-    version="${base}.dev.${distance}.g${short}"
+    version="${base}.${kind}.${distance}.g${short}"
   else
     local major minor patch
     IFS=. read -r major minor patch <<<"${base#v}"
     _inc_num "$patch"
-    version="v${major}.${minor}.${REPLY}-dev.${distance}.g${short}"
+    version="v${major}.${minor}.${REPLY}-${kind}.${distance}.g${short}"
   fi
 
   is_semver "$version" || die "computed version '${version}' is not valid SemVer"
 
-  echo "dev-version: branch='${branch}' line='${prefix}*' base=${base} distance=${distance} -> ${version}" >&2
+  echo "dev-version: branch='${branch}' line='${prefix}*' pull-request='${pull_request}' base=${base} distance=${distance} -> ${version}" >&2
 
   {
     echo "version=${version}"

@@ -97,7 +97,7 @@ short() { git rev-parse --short=7 "${1:-HEAD}"; }
 run_dev_version() {
   local out="$WORK/out.$RANDOM"
   : >"$out"
-  DEV_VERSION_BRANCH=$1 DEV_VERSION_REF=${2:-HEAD} GITHUB_OUTPUT=$out \
+  DEV_VERSION_BRANCH=$1 DEV_VERSION_REF=${2:-HEAD} DEV_VERSION_PULL_REQUEST=${PULL_REQUEST:-} GITHUB_OUTPUT=$out \
     bash "$DEV_VERSION" 2>"$WORK/stderr" || return $?
   sed -n 's/^version=//p' "$out"
 }
@@ -131,8 +131,12 @@ new_repo stable
 commit; git tag v2.4.1; commit 3
 expect_version "stable tag bumps patch" "v2.4.2-dev.3.g$(short)" main
 expect_version "refs/heads/ prefix accepted" "v2.4.2-dev.3.g$(short)" refs/heads/main
+PULL_REQUEST=42 expect_version "pull request gets pr.<number> in place of dev" "v2.4.2-pr.42.3.g$(short)" main
 git tag -a v2.4.2-rc.1 -m rc HEAD~1
 expect_version "annotated prerelease tag extends prerelease" "v2.4.2-rc.1.dev.1.g$(short)" main
+PULL_REQUEST=42 expect_version "pull request on a prerelease base" "v2.4.2-rc.1.pr.42.1.g$(short)" main
+PULL_REQUEST=0 expect_failure "pull request number must be positive" "is not a positive integer" main
+PULL_REQUEST=4a expect_failure "pull request number must be an integer" "is not a positive integer" main
 expect_version "ref input versions another commit" "v2.4.2-dev.1.g$(short HEAD~2)" main HEAD~2
 
 # Distance 0 still produces a development version, never the release itself.
