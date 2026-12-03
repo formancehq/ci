@@ -22,8 +22,9 @@ The action:
    alphanumeric identifier;
 2. reads the digest of every `<image>:<version>`, and fails before tagging anything when one
    is missing;
-3. pushes `<image>:<version>.<suffix>` for each image with `docker buildx imagetools create`
-   (no rebuild), and fails unless it points to the same digest.
+3. pushes `<image>:<version>.<suffix>` for each image with
+   `docker buildx imagetools create --prefer-index=false` (no rebuild, and a single image
+   manifest is not wrapped in a new index), and fails unless it points to the same digest.
 
 The runner needs docker with the buildx plugin and jq, as the Namespace runners have.
 
@@ -66,5 +67,6 @@ Deploy:
 ## Tests
 
 `tests/deploy-tag/run.sh` (bash and jq, with a fake docker) covers tagging one and several
-images, prerelease bases, custom suffixes, invalid inputs, unpublished versions, a missing
-buildx, and a deploy tag that would not point to the same manifest.
+images, indexes and single image manifests, prerelease bases, custom suffixes, invalid
+inputs, unpublished versions, a missing buildx, and a deploy tag that would not point to the
+same manifest.

@@ -74,8 +74,10 @@ main() {
   for i in "${!images[@]}"; do
     image=${images[i]}
     digest=${digests[i]}
-    # One source and no annotation: imagetools pushes the manifest unchanged.
-    docker buildx imagetools create --tag "${image}:${tag}" "${image}@${digest}"
+    # One source, no annotation and --prefer-index=false: imagetools pushes the
+    # source unchanged, whether an index or a single image manifest (by
+    # default it wraps a single manifest in a new index, with another digest).
+    docker buildx imagetools create --prefer-index=false --tag "${image}:${tag}" "${image}@${digest}"
     tagged=$(digest_of "${image}:${tag}") || die "cannot read ${image}:${tag}"
     [[ $tagged == "$digest" ]] ||
       die "${image}:${tag} is ${tagged}, not ${digest} like ${image}:${version}"

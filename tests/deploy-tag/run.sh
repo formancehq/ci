@@ -19,9 +19,11 @@ ko() { FAIL=$((FAIL + 1)); echo "FAIL - $1"; [[ -n ${2:-} ]] && echo "       $2"
 
 # --- Fake docker --------------------------------------------------------------
 #
-# $REGISTRY/<image with / replaced by _>/<tag> holds the digest of each tag.
-# FAKE_NO_BUILDX=1 removes buildx, FAKE_REWRITE=1 makes create push another
-# digest than its source.
+# $REGISTRY/<image with / replaced by _>/<tag> holds "<digest> <kind>" for each
+# tag, kind being index or manifest. Like buildx, create wraps a single image
+# manifest in a new index unless given --prefer-index=false. FAKE_NO_BUILDX=1
+# removes buildx, FAKE_REWRITE=1 makes create push another digest than its
+# source.
 
 mkdir -p "$WORK/bin"
 cat >"$WORK/bin/docker" <<'EOF'
@@ -30,32 +32,59 @@ set -euo pipefail
 echo "docker $*" >>"$REGISTRY/calls"
 [[ ${1:-} == buildx ]] || exit 1
 [[ -z ${FAKE_NO_BUILDX:-} ]] || { echo "docker: unknown command: docker buildx" >&2; exit 1; }
-path() { local ref=$1 image tag; image=${ref%[:@]*}; tag=${ref##*[:@]}; echo "$REGISTRY/${image//\//_}/$tag"; }
+dir() { local image=$1; if [[ $image == *@* ]]; then image=${image%@*}; else image=${image%:*}; fi; echo "$REGISTRY/${image//\//_}"; }
+entry() { # entry <image:tag or image@digest>: prints "<digest> <kind>"
+  local ref=$1 d
+  d=$(dir "$ref")
+  if [[ $ref == *@* ]]; then
+    grep -h "^${ref##*@} " "$d"/* 2>/dev/null | head -1
+  else
+    cat "$d/${ref##*:}" 2>/dev/null
+  fi
+}
 case "${2:-} ${3:-}" in
   "version ") echo "github.com/docker/buildx v0.30.0" ;;
   "imagetools inspect")
-    f=$(path "$4")
-    [[ -f $f ]] || { echo "ERROR: $4: not found" >&2; exit 1; }
-    printf '{"digest":"%s","mediaType":"application/vnd.oci.image.index.v1+json"}\n' "$(cat "$f")" ;;
+    e=$(entry "$4") || true
+    [[ -n $e ]] || { echo "ERROR: $4: not found" >&2; exit 1; }
+    read -r digest kind <<<"$e"
+    type=application/vnd.oci.image.index.v1+json
+    [[ $kind == index ]] || type=application/vnd.oci.image.manifest.v1+json
+    printf '{"digest":"%s","mediaType":"%s"}\n' "$digest" "$type" ;;
   "imagetools create")
-    [[ $4 == --tag ]] || exit 1
-    digest=${6##*@}
+    shift 3
+    prefer_index=true dst="" src=""
+    while (($#)); do
+      case $1 in
+        --prefer-index=*) prefer_index=${1#*=} ;;
+        --tag) dst=$2; shift ;;
+        -*) exit 1 ;;
+        *) src=$1 ;;
+      esac
+      shift
+    done
+    e=$(entry "$src") || true
+    [[ -n $dst && -n $e ]] || exit 1
+    read -r digest kind <<<"$e"
+    if [[ $kind == manifest && $prefer_index == true ]]; then
+      digest=sha256:wrapped-${digest#sha256:} kind=index
+    fi
     [[ -z ${FAKE_REWRITE:-} ]] || digest=sha256:rewritten
-    mkdir -p "$(dirname "$(path "$5")")"
-    echo "$digest" >"$(path "$5")" ;;
+    mkdir -p "$(dir "$dst")"
+    echo "$digest $kind" >"$(dir "$dst")/${dst##*:}" ;;
   *) exit 1 ;;
 esac
 EOF
 chmod +x "$WORK/bin/docker"
 export PATH="$WORK/bin:$PATH"
 
-publish() { # publish <image> <tag> <digest>
+publish() { # publish <image> <tag> <digest> [index|manifest]
   mkdir -p "$REGISTRY/${1//\//_}"
-  echo "$3" >"$REGISTRY/${1//\//_}/$2"
+  echo "$3 ${4:-index}" >"$REGISTRY/${1//\//_}/$2"
 }
 
 digest() { # digest <image> <tag>
-  cat "$REGISTRY/${1//\//_}/$2" 2>/dev/null
+  cut -d' ' -f1 "$REGISTRY/${1//\//_}/$2" 2>/dev/null
 }
 
 # run <name>: fresh registry, then the script with the DEPLOY_TAG_* variables
@@ -103,7 +132,7 @@ elif ! grep -qx 'tag=v2.12.1-dev.12.g8358bb3.main' "$OUT"; then
 else
   ok "tags one image"
 fi
-if grep -q 'imagetools create --tag ghcr.io/formancehq/agent:v2.12.1-dev.12.g8358bb3.main ghcr.io/formancehq/agent@sha256:aaa$' "$REGISTRY/calls"; then
+if grep -q 'imagetools create --prefer-index=false --tag ghcr.io/formancehq/agent:v2.12.1-dev.12.g8358bb3.main ghcr.io/formancehq/agent@sha256:aaa$' "$REGISTRY/calls"; then
   ok "copies the manifest by digest"
 else
   ko "copies the manifest by digest" "$(cat "$REGISTRY/calls")"
@@ -130,6 +159,15 @@ if ((RC == 0)) && [[ $(digest ghcr.io/formancehq/ledger v3.0.0-rc.5.dev.51.ge548
   ok "prerelease base and custom suffix"
 else
   ko "prerelease base and custom suffix" "$ERR"
+fi
+
+reset single-manifest
+publish ghcr.io/formancehq/agent v1.2.3-dev.1.gabc1234 sha256:single manifest
+run DEPLOY_TAG_IMAGES=ghcr.io/formancehq/agent DEPLOY_TAG_VERSION=v1.2.3-dev.1.gabc1234
+if ((RC == 0)) && [[ $(digest ghcr.io/formancehq/agent v1.2.3-dev.1.gabc1234.main) == sha256:single ]]; then
+  ok "keeps a single image manifest as is"
+else
+  ko "keeps a single image manifest as is" "$ERR"
 fi
 
 reset port
