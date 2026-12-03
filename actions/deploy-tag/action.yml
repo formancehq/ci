@@ -1,0 +1,49 @@
+name: Deploy Tag
+description: Tag published images <version>.<suffix> once the build may be deployed, for tools that deploy the latest build by tag (Kargo)
+
+inputs:
+  images:
+    description: |
+      Images without tag (one per line).
+      Example:
+        ghcr.io/formancehq/operator
+        ghcr.io/formancehq/operator-utils
+    required: true
+  version:
+    description: Published tag to add the deploy tag to, a SemVer prerelease such as the dev-version output (v2.4.2-dev.76.g6399077)
+    required: true
+  suffix:
+    description: Prerelease identifier appended to the version
+    required: false
+    default: main
+  token:
+    description: GitHub token for GHCR authentication, with write access to the images
+    required: true
+  login-username:
+    description: GHCR login username
+    required: false
+    default: ${{ github.actor }}
+
+outputs:
+  tag:
+    description: Deploy tag added to the images (<version>.<suffix>)
+    value: ${{ steps.tag.outputs.tag }}
+
+runs:
+  using: composite
+  steps:
+    - name: Login to GHCR
+      uses: docker/login-action@v4
+      with:
+        registry: ghcr.io
+        username: ${{ inputs.login-username }}
+        password: ${{ inputs.token }}
+
+    - name: Add the deploy tag
+      id: tag
+      shell: bash
+      env:
+        DEPLOY_TAG_IMAGES: ${{ inputs.images }}
+        DEPLOY_TAG_VERSION: ${{ inputs.version }}
+        DEPLOY_TAG_SUFFIX: ${{ inputs.suffix }}
+      run: '"$GITHUB_ACTION_PATH/deploy-tag.sh"'

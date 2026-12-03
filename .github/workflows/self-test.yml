@@ -8,6 +8,8 @@ on:
       - 'actions/dev-version/**'
       - 'actions/mark-version-line/**'
       - 'tests/dev-version/**'
+      - 'actions/deploy-tag/**'
+      - 'tests/deploy-tag/**'
       - 'flake.nix'
       - 'flake.lock'
       - '.github/workflows/go-dirty.yml'
@@ -23,6 +25,8 @@ on:
       - 'actions/dev-version/**'
       - 'actions/mark-version-line/**'
       - 'tests/dev-version/**'
+      - 'actions/deploy-tag/**'
+      - 'tests/deploy-tag/**'
       - 'flake.nix'
       - 'flake.lock'
       - '.github/workflows/go-dirty.yml'
@@ -61,6 +65,21 @@ jobs:
           echo "version=$VERSION version-number=$VERSION_NUMBER base-tag=$BASE_TAG"
           [[ $VERSION =~ ^v[0-9]+\.[0-9]+\.[0-9]+-.*dev\.[0-9]+\.g[0-9a-f]{7,}$ ]]
           [[ v$VERSION_NUMBER == "$VERSION" ]]
+
+  DeployTag:
+    name: Deploy Tag
+    runs-on: namespace-profile-linux-amd64-2vcpu
+    steps:
+      - uses: namespacelabs/nscloud-checkout-action@v9
+
+      - name: Unit tests (deploy-tag)
+        run: ./tests/deploy-tag/run.sh
+
+      # The action runs docker buildx imagetools and jq on the modules' runners.
+      - name: Check runner tools
+        run: |
+          docker buildx version
+          jq --version
 
   SetupNix:
     name: Setup Nix
