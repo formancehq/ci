@@ -41,6 +41,7 @@ The GitHub UI displays checks with the workflow name as a visual prefix (`Defaul
 | `setup-release` | setup-nix + GHCR + QEMU + Buildx | [docs](docs/actions/setup-release.md) |
 | `setup-nix-pnpm` | Nix + pnpm cache for JS/TS repos | [docs](docs/actions/setup-nix-pnpm.md) |
 | `deploy-staging` | Tailscale OIDC + ArgoCD deploy | [docs](docs/actions/deploy-staging.md) |
+| `deploy-tag` | Tag a tested build `<version>.main` for Kargo deploys | [docs](docs/actions/deploy-tag.md) |
 | `dev-version` | SemVer development version from Git tags (RFC-0013) | [docs](docs/actions/dev-version.md) |
 | `mark-version-line` | Push the next version line's marker tag (RFC-0013) | [docs](docs/actions/mark-version-line.md) |
 | `docker-build` | Docker build + push with configurable buildx | [docs](docs/actions/docker-build.md) |
