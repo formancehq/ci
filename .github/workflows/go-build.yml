@@ -53,6 +53,12 @@ on:
           least one reachable vX.Y.Z tag.
         type: boolean
         default: false
+      dev-version-tag-prefix:
+        description: >-
+          Tag prefix of the built project in a monorepo, ending with `/` (e.g. misc/operator/),
+          passed to actions/dev-version as tag-prefix. Empty (default): tags are v*.
+        type: string
+        default: ''
     outputs:
       version:
         description: Development version with a leading v (empty unless dev-version is enabled and the build ran)
@@ -86,6 +92,8 @@ jobs:
         id: dev-version
         if: ${{ inputs.dev-version }}
         uses: formancehq/ci/actions/dev-version@v1
+        with:
+          tag-prefix: ${{ inputs.dev-version-tag-prefix }}
 
       - name: Setup Nix and caching
         if: ${{ !inputs.enable-docker }}

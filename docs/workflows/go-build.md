@@ -15,6 +15,7 @@ Runs GoReleaser CI build with optional GHCR login and multi-arch support. Condit
 | `enable-docker` | boolean | `true` | Setup GHCR login, QEMU, and Buildx |
 | `nix-extra-flags` | string | `''` | Extra flags for `nix develop` |
 | `dev-version` | boolean | `false` | Compute a development version with [`dev-version`](../actions/dev-version.md) and pass it to the build as `DEV_VERSION` |
+| `dev-version-tag-prefix` | string | `''` | Monorepo project tag prefix ending with `/` (e.g. `misc/operator/`), passed to `dev-version` as `tag-prefix` |
 
 ## Outputs
 
