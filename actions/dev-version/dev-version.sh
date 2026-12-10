@@ -11,15 +11,22 @@
 #   release/vX    ->  vX.*
 #   anything else ->  v*
 #
+# In a monorepo, DEV_VERSION_TAG_PREFIX selects one project's tags: with the
+# prefix `misc/operator/`, only `misc/operator/v*` tags are read, the version
+# line comes from `release/misc/operator/vX[.Y]`, and the prefix is stripped
+# before SemVer parsing. The computed version itself is never prefixed.
+#
 #   stable base     vX.Y.Z    ->  vX.Y.(Z+1)-dev.N.gSHA
 #   prerelease base vX.Y.Z-P  ->  vX.Y.Z-P.dev.N.gSHA
 #
 # Environment:
 #   DEV_VERSION_BRANCH  branch whose version line applies (refs/heads/ prefix allowed)
 #   DEV_VERSION_REF     commit to version (default: HEAD)
+#   DEV_VERSION_TAG_PREFIX  project tag prefix in a monorepo, ending with `/`
+#                       (default: empty, tags are `v*`)
 #   GITHUB_OUTPUT       file receiving the outputs (default: stdout)
 #
-# Outputs: version, version-number, base-tag, distance, short-sha.
+# Outputs: version, version-number, base-tag (with its prefix), distance, short-sha.
 #
 # The script can be sourced to reuse the SemVer helpers (see tests/dev-version).
 
@@ -126,9 +133,24 @@ semver_cmp() {
   _cmp_num "${#ap[@]}" "${#bp[@]}"
 }
 
-# line_prefix BRANCH: print the tag prefix of the branch's version line.
+# TAG_PREFIX_RE: an empty prefix, or path segments each ending with `/`. Glob
+# and regex metacharacters are rejected because the prefix is used in both.
+TAG_PREFIX_RE='^([A-Za-z0-9][A-Za-z0-9._-]*/)*$'
+
+valid_tag_prefix() {
+  [[ $1 =~ $TAG_PREFIX_RE ]]
+}
+
+# line_prefix BRANCH [TAG_PREFIX]: print the version-line prefix (without the
+# tag prefix) of the branch. A release branch belongs to the project only when
+# it is named release/<tag prefix>vX[.Y].
 line_prefix() {
-  local branch="${1#refs/heads/}"
+  local branch="${1#refs/heads/}" tag_prefix="${2:-}"
+  if [[ $branch != "release/${tag_prefix}"* ]]; then
+    echo "v"
+    return 0
+  fi
+  branch="release/${branch#"release/${tag_prefix}"}"
   if [[ $branch =~ ^release/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
     echo "v${BASH_REMATCH[1]}.${BASH_REMATCH[2]}."
   elif [[ $branch =~ ^release/v(0|[1-9][0-9]*)$ ]]; then
@@ -143,6 +165,8 @@ main() {
   local ref="${DEV_VERSION_REF:-HEAD}"
   [[ -n $ref ]] || ref=HEAD
   branch="${branch#refs/heads/}"
+  local tag_prefix="${DEV_VERSION_TAG_PREFIX:-}"
+  valid_tag_prefix "$tag_prefix" || die "invalid tag prefix '${tag_prefix}': use path segments ending with '/' (e.g. misc/operator/)"
 
   git rev-parse --git-dir >/dev/null 2>&1 || die "not inside a Git repository"
   local commit
@@ -153,30 +177,33 @@ main() {
   fi
 
   local prefix
-  prefix=$(line_prefix "$branch")
+  prefix=$(line_prefix "$branch" "$tag_prefix")
 
-  local base="" tag
+  # base is the SemVer version without the tag prefix; the tag is ${tag_prefix}${base}.
+  local base="" tag version_part
   while IFS= read -r tag; do
-    is_semver "$tag" || continue
+    version_part=${tag#"$tag_prefix"}
+    is_semver "$version_part" || continue
     if [[ -z $base ]]; then
-      base=$tag
+      base=$version_part
     else
-      semver_cmp "$tag" "$base"
-      ((CMP > 0)) && base=$tag
+      semver_cmp "$version_part" "$base"
+      ((CMP > 0)) && base=$version_part
     fi
-  done < <(git tag --merged "$commit" --list "${prefix}[0-9]*")
+  done < <(git tag --merged "$commit" --list "${tag_prefix}${prefix}[0-9]*")
 
   if [[ -z $base ]]; then
     if [[ $prefix == v ]]; then
-      die "no SemVer tag (vX.Y.Z[-prerelease]) is reachable from ${commit}; are tags fetched?"
+      die "no SemVer tag (${tag_prefix}vX.Y.Z[-prerelease]) is reachable from ${commit}; are tags fetched? A new project starts with the marker ${tag_prefix}v0.1.0-0"
     fi
     local marker
-    if [[ $prefix =~ ^v[0-9]+\.[0-9]+\.$ ]]; then marker="${prefix}0-0"; else marker="${prefix}0.0-0"; fi
-    die "no SemVer tag in the ${prefix}* line of branch '${branch}' is reachable from ${commit}; tag the line's first commit with a release or the marker ${marker}"
+    if [[ $prefix =~ ^v[0-9]+\.[0-9]+\.$ ]]; then marker="${tag_prefix}${prefix}0-0"; else marker="${tag_prefix}${prefix}0.0-0"; fi
+    die "no SemVer tag in the ${tag_prefix}${prefix}* line of branch '${branch}' is reachable from ${commit}; tag the line's first commit with a release or the marker ${marker}"
   fi
 
+  local base_tag="${tag_prefix}${base}"
   local distance short
-  distance=$(git rev-list --count "${base}..${commit}")
+  distance=$(git rev-list --count "${base_tag}..${commit}")
   short=$(git rev-parse --short=7 "$commit")
 
   local version
@@ -191,12 +218,12 @@ main() {
 
   is_semver "$version" || die "computed version '${version}' is not valid SemVer"
 
-  echo "dev-version: branch='${branch}' line='${prefix}*' base=${base} distance=${distance} -> ${version}" >&2
+  echo "dev-version: branch='${branch}' line='${tag_prefix}${prefix}*' base=${base_tag} distance=${distance} -> ${version}" >&2
 
   {
     echo "version=${version}"
     echo "version-number=${version#v}"
-    echo "base-tag=${base}"
+    echo "base-tag=${base_tag}"
     echo "distance=${distance}"
     echo "short-sha=${short}"
   } >>"${GITHUB_OUTPUT:-/dev/stdout}"

@@ -23,6 +23,7 @@ Markers are what moves the default branch to the next line: once `release/v2.4` 
 | `branch` | the triggering ref | Release branch |
 | `default-branch` | the repository's default branch | Branch the release was cut from |
 | `dry-run` | `'false'` | Compute the marker without tagging or pushing |
+| `tag-prefix` | empty | Project tag prefix in a monorepo, ending with `/`: `release/<prefix>vX.Y` is marked `<prefix>vX.(Y+1).0-0`; other release branches are ignored |
 
 ## Outputs
 

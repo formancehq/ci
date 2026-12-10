@@ -5,6 +5,9 @@
 #   release/vX.Y  ->  vX.(Y+1).0-0
 #   release/vX    ->  v(X+1).0.0-0
 #
+# In a monorepo, MARK_TAG_PREFIX (e.g. `misc/operator/`) scopes both sides to
+# one project: release/misc/operator/vX.Y -> misc/operator/vX.(Y+1).0-0.
+#
 # The branch point is the merge base of the release branch and the default
 # branch. Nothing is tagged when the branch name matches neither form, when
 # the branches share no history, or when a tag of the marker's line already
@@ -15,6 +18,7 @@
 #   MARK_DEFAULT_BRANCH  default branch of the repository (e.g. main)
 #   MARK_REMOTE          remote to read branches from and push to (default: origin)
 #   MARK_DRY_RUN         "true" to compute without tagging or pushing
+#   MARK_TAG_PREFIX      project tag prefix in a monorepo, ending with `/` (default: empty)
 #   GITHUB_OUTPUT        file receiving the outputs (default: stdout)
 #
 # Outputs: marker (empty when nothing was tagged), branch-point, pushed.
@@ -51,26 +55,38 @@ branch="${branch#refs/heads/}"
 default_branch="${MARK_DEFAULT_BRANCH:-}"
 remote="${MARK_REMOTE:-origin}"
 dry_run="${MARK_DRY_RUN:-false}"
+tag_prefix="${MARK_TAG_PREFIX:-}"
 
 [[ -n $branch ]] || die "MARK_BRANCH is empty"
 [[ -n $default_branch ]] || die "MARK_DEFAULT_BRANCH is empty"
+valid_tag_prefix "$tag_prefix" || die "invalid tag prefix '${tag_prefix}': use path segments ending with '/' (e.g. misc/operator/)"
 
-if [[ $branch =~ ^release/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+# The release branch of a prefixed project is release/<tag prefix>vX[.Y].
+line_branch=$branch
+if [[ -n $tag_prefix ]]; then
+  [[ $branch == "release/${tag_prefix}"* ]] ||
+    skip "'${branch}' is not a release branch of the ${tag_prefix} project; no marker to create"
+  line_branch="release/${branch#"release/${tag_prefix}"}"
+fi
+
+if [[ $line_branch =~ ^release/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
   major=${BASH_REMATCH[1]}
   _inc_num "${BASH_REMATCH[2]}" # decimal string: no 64-bit overflow
   minor=$REPLY
   marker="v${major}.${minor}.0-0"
   line="v${major}.${minor}."
-elif [[ $branch =~ ^release/v(0|[1-9][0-9]*)$ ]]; then
+elif [[ $line_branch =~ ^release/v(0|[1-9][0-9]*)$ ]]; then
   _inc_num "${BASH_REMATCH[1]}"
   major=$REPLY
   marker="v${major}.0.0-0"
   line="v${major}."
 else
-  skip "'${branch}' is neither release/vX.Y nor release/vX; no marker to create"
+  skip "'${branch}' is neither release/${tag_prefix}vX.Y nor release/${tag_prefix}vX; no marker to create"
 fi
 
 is_semver "$marker" || die "computed marker '${marker}' is not valid SemVer"
+marker="${tag_prefix}${marker}"
+line="${tag_prefix}${line}"
 
 git fetch --quiet --tags "$remote" \
   "+refs/heads/${branch}:refs/remotes/${remote}/${branch}" \
