@@ -12,6 +12,13 @@ inputs:
     description: Commit to version
     required: false
     default: HEAD
+  tag-prefix:
+    description: >-
+      Tag prefix of one project in a monorepo, ending with `/` (e.g. misc/operator/). Only
+      <prefix>v* tags are read and the version line comes from release/<prefix>vX[.Y]. The
+      computed version is not prefixed. Empty (default): tags are v*.
+    required: false
+    default: ''
   working-directory:
     description: Directory inside the Git checkout
     required: false
@@ -25,7 +32,7 @@ outputs:
     description: Development version without the leading v, for GoReleaser's DEV_VERSION
     value: ${{ steps.compute.outputs.version-number }}
   base-tag:
-    description: Tag the version is derived from
+    description: Tag the version is derived from, with its tag prefix
     value: ${{ steps.compute.outputs.base-tag }}
   distance:
     description: Number of commits since the base tag
@@ -44,4 +51,5 @@ runs:
       env:
         DEV_VERSION_BRANCH: ${{ inputs.branch || github.base_ref || github.event.merge_group.base_ref || github.ref_name }}
         DEV_VERSION_REF: ${{ inputs.ref }}
+        DEV_VERSION_TAG_PREFIX: ${{ inputs.tag-prefix }}
       run: '"$GITHUB_ACTION_PATH/dev-version.sh"'

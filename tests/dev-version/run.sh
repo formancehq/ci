@@ -217,6 +217,37 @@ expect_failure "shallow clone fails" "shallow" main
 cd "$WORK" || exit 1
 expect_failure "outside a repository fails" "not inside a Git repository" main
 
+# Monorepo: a tag prefix scopes the tags and the release branches to one project.
+#
+#   main:  A(v5.0.0, misc/operator/v1.2.0) - B(connectors/x/v0.1.0-0) - C(misc/operator/v1.3.0-beta.1) - D - E
+new_repo prefix
+commit; git tag v5.0.0; git tag misc/operator/v1.2.0
+commit; git tag connectors/x/v0.1.0-0
+commit; git tag misc/operator/v1.3.0-beta.1
+commit 2
+export DEV_VERSION_TAG_PREFIX=misc/operator/
+expect_version "prefix reads only the project's tags" "v1.3.0-beta.1.dev.2.g$(short)" main
+expect_version "prefix: another project's release branch uses the whole project line" "v1.3.0-beta.1.dev.2.g$(short)" release/v5
+git branch release/misc/operator/v1.2 HEAD~3
+git checkout -q release/misc/operator/v1.2; commit
+expect_version "prefix: release/<prefix>vX.Y keeps its own line" "v1.2.1-dev.2.g$(short)" release/misc/operator/v1.2
+git checkout -q main
+out_file="$WORK/out.base"; : >"$out_file"
+DEV_VERSION_BRANCH=main GITHUB_OUTPUT=$out_file bash "$DEV_VERSION" 2>/dev/null
+if grep -qx "base-tag=misc/operator/v1.3.0-beta.1" "$out_file"; then ok "prefix: base-tag keeps the prefix"; else ko "prefix: base-tag keeps the prefix" "$(cat "$out_file")"; fi
+export DEV_VERSION_TAG_PREFIX=connectors/x/
+expect_version "prefix: a new project starts from its -0 marker" "v0.1.0-0.dev.3.g$(short)" main
+export DEV_VERSION_TAG_PREFIX=connectors/y/
+expect_failure "prefix: project without tags fails and suggests a marker" "connectors/y/v0.1.0-0" main
+export DEV_VERSION_TAG_PREFIX=misc/
+expect_failure "prefix: parent prefix does not read nested projects" "no SemVer tag (misc/vX.Y.Z" main
+for bad in misc/operator 'misc/*/' '/misc/' 'misc//' '../x/' 'a b/'; do
+  export DEV_VERSION_TAG_PREFIX=$bad
+  expect_failure "invalid prefix rejected: '$bad'" "invalid tag prefix" main
+done
+unset DEV_VERSION_TAG_PREFIX
+expect_version "no prefix ignores prefixed tags" "v5.0.1-dev.4.g$(short)" main
+
 # --- mark-version-line --------------------------------------------------------
 
 # run_mark BRANCH [DRY_RUN] -> prints the marker output, returns the script status.
@@ -301,6 +332,30 @@ git clone -q --bare "$WORK/mark-many-src" "$WORK/mark-many-origin.git"
 git clone -q "$WORK/mark-many-origin.git" "$WORK/mark-many"
 cd "$WORK/mark-many" || exit 1
 expect_marker "existing line with many tags is left alone" "" release/v4.0
+cd "$WORK/mark" || exit 1
+
+# Monorepo markers: release/<prefix>vX.Y marks <prefix>vX.(Y+1).0-0 only.
+new_repo mark-prefix-src
+commit; git tag misc/operator/v1.2.0; git tag v2.5.0
+PREFIX_POINT=$(git rev-parse HEAD)
+git branch release/misc/operator/v1.2
+git branch release/misc/operator/v1
+git branch release/v2.5
+commit
+git clone -q --bare "$WORK/mark-prefix-src" "$WORK/mark-prefix-origin.git"
+git clone -q "$WORK/mark-prefix-origin.git" "$WORK/mark-prefix"
+cd "$WORK/mark-prefix" || exit 1
+export MARK_TAG_PREFIX=misc/operator/
+expect_marker "prefix: release/<prefix>vX.Y marks <prefix>vX.(Y+1).0-0" "misc/operator/v1.3.0-0" release/misc/operator/v1.2
+remote_point=$(git ls-remote origin 'refs/tags/misc/operator/v1.3.0-0^{}' | cut -f1)
+if [[ $remote_point == "$PREFIX_POINT" ]]; then ok "prefix: marker is on the branch point"; else ko "prefix: marker is on the branch point" "got '$remote_point'"; fi
+expect_marker "prefix: release/<prefix>vX marks <prefix>v(X+1).0.0-0" "misc/operator/v2.0.0-0" release/misc/operator/v1 true
+expect_marker "prefix: another project's release branch is ignored" "" release/v2.5
+expect_marker "prefix: existing prefixed line tag is left alone" "" release/misc/operator/v1.2
+export MARK_TAG_PREFIX=misc/
+expect_marker "prefix: parent prefix does not mark nested projects" "" release/misc/operator/v1.2 true
+unset MARK_TAG_PREFIX
+expect_marker "no prefix ignores prefixed release branches" "" release/misc/operator/v1.2 true
 cd "$WORK/mark" || exit 1
 
 # --- dev-version and mark-version-line together -------------------------------
