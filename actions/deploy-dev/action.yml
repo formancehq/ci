@@ -41,6 +41,14 @@ inputs:
   auth-issuer:
     description: Dex auth issuer URL
     required: true
+  server-address:
+    description: gRPC server address
+    required: false
+    default: ''
+  insecure:
+    description: Skip TLS certificate verification (default false)
+    required: false
+    default: 'false'
   skip-tailscale:
     description: Skip Tailscale setup (set to true if already connected earlier in the job)
     required: false
@@ -149,6 +157,8 @@ runs:
         PLATFORM_CLI_CLIENT_ID: ${{ inputs.platform-cli-client-id }}
         PLATFORM_CLI_CLIENT_SECRET: ${{ inputs.platform-cli-client-secret }}
         AUTH_ISSUER: ${{ inputs.auth-issuer }}
+        SERVER_ADDRESS: ${{ inputs.server-address }}
+        INSECURE: ${{ inputs.insecure }}
         ENV_NAME: ${{ inputs.env }}
         APP_NAME: ${{ inputs.app }}
         APP_VERSION: ${{ inputs.version }}
@@ -158,6 +168,8 @@ runs:
       run: |
         AUTH_ARGS=(--auth-issuer "$AUTH_ISSUER")
         AUTH_ARGS+=(--client-id "$PLATFORM_CLI_CLIENT_ID" --client-secret "$PLATFORM_CLI_CLIENT_SECRET")
+        [ -z "$SERVER_ADDRESS" ] || AUTH_ARGS+=(--server-address "$SERVER_ADDRESS")
+        [ "$INSECURE" != "true" ] || AUTH_ARGS+=(--insecure)
 
         DEPLOY_ARGS=(--env "$ENV_NAME")
         [ -z "$BRANCH" ] || DEPLOY_ARGS+=(--branch "$BRANCH")
