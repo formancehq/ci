@@ -40,6 +40,7 @@ The GitHub UI displays checks with the workflow name as a visual prefix (`Defaul
 | `setup-nix` | Nix + Go env + Namespace caching | [docs](docs/actions/setup-nix.md) |
 | `setup-release` | setup-nix + GHCR + QEMU + Buildx | [docs](docs/actions/setup-release.md) |
 | `setup-nix-pnpm` | Nix + pnpm cache for JS/TS repos | [docs](docs/actions/setup-nix-pnpm.md) |
+| `deploy-dev` | Tailscale OAuth + platform-cli dev-env deploy | [docs](docs/actions/deploy-dev.md) |
 | `deploy-staging` | Tailscale OIDC + ArgoCD deploy | [docs](docs/actions/deploy-staging.md) |
 | `deploy-tag` | Tag a tested build `<version>.main` for Kargo deploys | [docs](docs/actions/deploy-tag.md) |
 | `dev-version` | SemVer development version from Git tags (RFC-0013) | [docs](docs/actions/dev-version.md) |
