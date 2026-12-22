@@ -1,0 +1,173 @@
+name: Deploy to Dev Environment
+description: Connect to Tailscale (OAuth), install platform-cli, and deploy to a dev environment
+
+inputs:
+  env:
+    description: Target environment name (e.g. my-env-abc1234)
+    required: true
+  app:
+    description: Application name to deploy. Mutually exclusive with config.
+    required: false
+    default: ''
+  version:
+    description: Application version to deploy (e.g. v1.0.0, sha-abc1234)
+    required: false
+    default: ''
+  config:
+    description: Path to a config.yaml file to deploy. Mutually exclusive with app.
+    required: false
+    default: ''
+  branch:
+    description: Target environment branch (defaults to main)
+    required: false
+    default: ''
+  prune:
+    description: Replace all existing apps instead of merging (default false)
+    required: false
+    default: 'false'
+  platform-cli-version:
+    description: Platform CLI version to install
+    required: false
+    default: '1.2.0-alpha.35'
+  github-token:
+    description: GitHub token with access to formancehq/platform-cli private releases
+    required: true
+  platform-cli-client-id:
+    description: Platform CLI OAuth client ID
+    required: true
+  platform-cli-client-secret:
+    description: Platform CLI OAuth client secret
+    required: true
+  auth-issuer:
+    description: Dex auth issuer URL
+    required: true
+  skip-tailscale:
+    description: Skip Tailscale setup (set to true if already connected earlier in the job)
+    required: false
+    default: 'false'
+  ts-oauth-client-id:
+    description: Tailscale OAuth client ID
+    required: true
+  ts-oauth-secret:
+    description: Tailscale OAuth secret
+    required: true
+  ts-tags:
+    description: Tailscale tags
+    required: true
+  ts-version:
+    description: Tailscale version
+    required: false
+    default: ''
+  ts-args:
+    description: Tailscale extra args
+    required: false
+    default: ''
+  ts-retry:
+    description: Tailscale retry count
+    required: false
+    default: ''
+  ts-timeout:
+    description: Tailscale timeout
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Tailscale
+      if: inputs.skip-tailscale != 'true'
+      uses: formancehq/tailscale-github-action@v3+formance
+      with:
+        oauth-client-id: ${{ inputs.ts-oauth-client-id }}
+        oauth-secret: ${{ inputs.ts-oauth-secret }}
+        tags: ${{ inputs.ts-tags }}
+        version: ${{ inputs.ts-version }}
+        args: ${{ inputs.ts-args }}
+        retry: ${{ inputs.ts-retry }}
+        timeout: ${{ inputs.ts-timeout }}
+
+    - name: Install platform-cli
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        VERSION: ${{ inputs.platform-cli-version }}
+      run: |
+        [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.]+)?$ ]] || {
+          echo "::error::invalid platform-cli-version: $VERSION"
+          exit 1
+        }
+        dldir=$(mktemp -d)
+        trap 'rm -rf "$dldir"' EXIT
+        gh release download "v${VERSION}" \
+          --repo formancehq/platform-cli \
+          --pattern "platform-cli_${VERSION}_linux_amd64.tar.gz" \
+          --pattern "checksums.txt" \
+          --dir "$dldir"
+        EXPECTED=$(grep "platform-cli_${VERSION}_linux_amd64.tar.gz" "$dldir/checksums.txt" | awk '{print $1}')
+        if [ -z "$EXPECTED" ]; then
+          echo "::error::checksum not found for platform-cli_${VERSION}_linux_amd64.tar.gz in checksums.txt"
+          exit 1
+        fi
+        echo "${EXPECTED}  $dldir/platform-cli_${VERSION}_linux_amd64.tar.gz" | sha256sum -c -
+        tar -xzf "$dldir/platform-cli_${VERSION}_linux_amd64.tar.gz" -C "$RUNNER_TEMP" platform-cli
+        chmod +x "$RUNNER_TEMP/platform-cli"
+        echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+    - name: Validate inputs
+      shell: bash
+      env:
+        ENV_NAME: ${{ inputs.env }}
+        APP_NAME: ${{ inputs.app }}
+        APP_VERSION: ${{ inputs.version }}
+        BRANCH: ${{ inputs.branch }}
+        CONFIG_PATH: ${{ inputs.config }}
+      run: |
+        fail() { echo "::error::$1"; exit 1; }
+        safe() { [[ "$1" =~ ^[a-zA-Z0-9._-]+$ ]] || fail "$2 contains invalid characters: $1"; }
+
+        [ -n "$ENV_NAME" ] || fail "env is required"
+        safe "$ENV_NAME" "env"
+
+        if [ -n "$APP_NAME" ] && [ -n "$CONFIG_PATH" ]; then
+          fail "app and config are mutually exclusive"
+        fi
+        if [ -z "$APP_NAME" ] && [ -z "$CONFIG_PATH" ]; then
+          fail "either app or config is required"
+        fi
+
+        [ -z "$APP_NAME" ] || safe "$APP_NAME" "app"
+        [ -z "$APP_VERSION" ] || safe "$APP_VERSION" "version"
+        [ -z "$BRANCH" ] || safe "$BRANCH" "branch"
+
+        if [ -n "$CONFIG_PATH" ]; then
+          [ -f "$CONFIG_PATH" ] || fail "config file not found: $CONFIG_PATH"
+        fi
+
+    - name: Deploy
+      shell: bash
+      env:
+        PLATFORM_CLI_CLIENT_ID: ${{ inputs.platform-cli-client-id }}
+        PLATFORM_CLI_CLIENT_SECRET: ${{ inputs.platform-cli-client-secret }}
+        AUTH_ISSUER: ${{ inputs.auth-issuer }}
+        ENV_NAME: ${{ inputs.env }}
+        APP_NAME: ${{ inputs.app }}
+        APP_VERSION: ${{ inputs.version }}
+        CONFIG_PATH: ${{ inputs.config }}
+        BRANCH: ${{ inputs.branch }}
+        PRUNE: ${{ inputs.prune }}
+      run: |
+        AUTH_ARGS=(--auth-issuer "$AUTH_ISSUER")
+        AUTH_ARGS+=(--client-id "$PLATFORM_CLI_CLIENT_ID" --client-secret "$PLATFORM_CLI_CLIENT_SECRET")
+
+        DEPLOY_ARGS=(--env "$ENV_NAME")
+        [ -z "$BRANCH" ] || DEPLOY_ARGS+=(--branch "$BRANCH")
+        [ "$PRUNE" != "true" ] || DEPLOY_ARGS+=(--prune)
+
+        if [ -n "$CONFIG_PATH" ]; then
+          DEPLOY_ARGS+=(--config "$CONFIG_PATH")
+        else
+          DEPLOY_ARGS+=(--name "$APP_NAME")
+          [ -z "$APP_VERSION" ] || DEPLOY_ARGS+=(--version "$APP_VERSION")
+        fi
+
+        platform-cli "${AUTH_ARGS[@]}" apps deploy "${DEPLOY_ARGS[@]}"
