@@ -5,6 +5,8 @@ on:
     branches:
       - main
     paths:
+      - 'actions/deploy-staging/**'
+      - 'tests/deploy-staging/**'
       - 'actions/dev-version/**'
       - 'actions/mark-version-line/**'
       - 'tests/dev-version/**'
@@ -22,6 +24,8 @@ on:
       - '.github/workflows/self-test.yml'
   pull_request:
     paths:
+      - 'actions/deploy-staging/**'
+      - 'tests/deploy-staging/**'
       - 'actions/dev-version/**'
       - 'actions/mark-version-line/**'
       - 'tests/dev-version/**'
@@ -39,6 +43,12 @@ on:
       - '.github/workflows/self-test.yml'
 
 jobs:
+  Cloudprem:
+    runs-on: namespace-profile-linux-amd64-2vcpu
+    steps:
+      - uses: namespacelabs/nscloud-checkout-action@v9
+      - run: python3 -m unittest discover -s tests/deploy-staging
+
   DevVersion:
     name: Dev Version
     runs-on: namespace-profile-linux-amd64-2vcpu

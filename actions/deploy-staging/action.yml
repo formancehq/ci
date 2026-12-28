@@ -2,6 +2,10 @@ name: Deploy to Staging
 description: Connect to Tailscale (OIDC) and deploy a component to staging via ArgoCD
 
 inputs:
+  cloudprem-group:
+    description: Update and verify all staging Cloudprem image tags for membership or platform-ui
+    required: false
+    default: ''
   component:
     description: Component name (used in default parameter as versions.files.default.<component>=<tag>)
     required: false
@@ -92,6 +96,9 @@ runs:
     - name: Deploy to staging
       shell: bash
       run: |
+        if [ -n "$CLOUDPREM_GROUP" ]; then
+          exec python3 "$GITHUB_ACTION_PATH/cloudprem.py"
+        fi
         if [ -z "$COMPONENT" ] && [ -z "$PARAMETER" ]; then
           echo "::error::Either 'component' or 'parameter' input is required"
           exit 1
@@ -115,6 +122,7 @@ runs:
           argocd --auth-token="$AUTH_TOKEN" --server="$SERVER" --grpc-web app sync "$APP"
         fi
       env:
+        CLOUDPREM_GROUP: ${{ inputs.cloudprem-group }}
         AUTH_TOKEN: ${{ inputs.auth-token }}
         APP: ${{ inputs.application }}
         COMPONENT: ${{ inputs.component }}
