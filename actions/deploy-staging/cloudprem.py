@@ -12,7 +12,7 @@ GROUPS = {
     },
     "platform-ui": {
         "cloudprem": ("portal.image.tag", "console-v3.image.tag",
-                      "console.image.tag", "ledger-ui.image.tag"),
+                      "console.image.tag", "ledger-ui.image.tag", "identity.image.tag"),
     },
 }
 
