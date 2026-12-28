@@ -51,8 +51,20 @@ class CloudpremTest(unittest.TestCase):
                 apply_patch(app, ops)
             sources = app["spec"]["sources"]
             self.assertEqual([p["value"] for p in sources[1]["helm"]["parameters"]],
-                             ["ui"] * 4 + ["api", "api", "old"])
+                             ["ui"] * 4 + ["api", "api", "ui"])
             self.assertEqual(sources[2]["helm"]["parameters"][0]["value"], "api")
+
+    def test_stale_synced_identity_fails(self):
+        apply_patch(self.app, cloudprem.image_patch(self.sources, "platform-ui", "ui"))
+        synced = copy.deepcopy(self.sources)
+        self.app["status"] = {"operationState": {
+            "phase": "Succeeded", "syncResult": {"sources": synced},
+        }}
+        cloudprem.verify(self.app, "platform-ui", "ui")
+        identity = next(p for p in synced[1]["helm"]["parameters"] if p["name"] == "identity.image.tag")
+        identity["value"] = "old"
+        with self.assertRaisesRegex(RuntimeError, "synced"):
+            cloudprem.verify(self.app, "platform-ui", "ui")
 
     def test_changed_target_fails(self):
         ops = cloudprem.image_patch(self.sources, "membership", "api")
