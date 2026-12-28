@@ -6,6 +6,7 @@ Connects to Tailscale via OIDC and deploys to staging via ArgoCD CLI.
 
 | Name | Default | Description |
 |------|---------|-------------|
+| `cloudprem-group` | `''` | For `staging-eu-west-1-hosting-cloudprem`, use `membership` or `platform-ui` with `tag`. Replaces the parameter inputs, always syncs, and checks both desired and synced tags. Requires Python 3 and existing Helm parameters. |
 | `component` | `''` | Component name (for default parameter pattern) |
 | `tag` | *(required)* | Image tag to deploy (`go-build.yml` `version` output for stack modules, see RFC-0013) |
 | `auth-token` | *(required)* | ArgoCD auth token |
